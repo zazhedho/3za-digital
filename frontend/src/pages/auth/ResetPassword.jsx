@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import authService from '../../services/authService'
@@ -16,6 +16,11 @@ const ResetPassword = () => {
   const [formError, setFormError] = useState('')
   const [resetFailed, setResetFailed] = useState(false)
   const [success, setSuccess] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState({})
+
+  useEffect(() => {
+    if (success) document.getElementById('auth-title')?.focus()
+  }, [success])
 
   const validation = validatePassword(password)
   const strength = passwordStrength(validation)
@@ -24,15 +29,15 @@ const ResetPassword = () => {
   const submit = async (event) => {
     event.preventDefault()
     setResetFailed(false)
-    if (!isPasswordValid(validation)) {
-      setFormError('Choose a password that meets every requirement.')
-      return
-    }
-    if (password !== confirmPassword) {
-      setFormError('Passwords do not match.')
-      toast.error('Passwords do not match')
-      return
-    }
+    setFormError('')
+    const errors = {}
+    if (!token.trim()) errors.token = 'Enter your reset token.'
+    if (!isPasswordValid(validation)) errors.password = 'Choose a password that meets every requirement.'
+    if (!confirmPassword) errors.confirmPassword = 'Confirm your new password.'
+    else if (password !== confirmPassword) errors.confirmPassword = 'Passwords do not match.'
+    setFieldErrors(errors)
+    if (Object.keys(errors).length) return
+
     setLoading(true)
     try {
       await authService.resetPassword(token, password)
@@ -44,7 +49,6 @@ const ResetPassword = () => {
       const message = getErrorMessage(error, 'Failed to reset password')
       setResetFailed(true)
       setFormError(message)
-      toast.error(message)
     } finally {
       setLoading(false)
     }
@@ -67,10 +71,10 @@ const ResetPassword = () => {
         {formError && (
           <div className="auth-message auth-message-error" role="alert">
             <p>{formError}</p>
-            <span>The reset token may be invalid or expired. <Link to="/forgot-password">Request a new reset link</Link>.</span>
+            {resetFailed && <span>The reset token may be invalid or expired. <Link to="/forgot-password">Request a new reset link</Link>.</span>}
           </div>
         )}
-        <form className="auth-form" onSubmit={submit} onChange={() => {
+        <form className="auth-form" noValidate onSubmit={submit} onChange={() => {
           if (formError) setFormError('')
           if (resetFailed) setResetFailed(false)
         }} aria-busy={loading}>
@@ -80,11 +84,16 @@ const ResetPassword = () => {
               <i className="bi bi-ticket-perforated"></i>
               <input
                 value={token}
-                onChange={(event) => setToken(event.target.value)}
+                onChange={(event) => {
+                  setToken(event.target.value)
+                  setFieldErrors((current) => ({ ...current, token: '' }))
+                }}
                 placeholder="Enter your reset token"
-                required
+                aria-invalid={Boolean(fieldErrors.token)}
+                aria-describedby={fieldErrors.token ? 'reset-token-error' : undefined}
               />
             </div>
+            {fieldErrors.token && <span className="auth-field-error" id="reset-token-error">{fieldErrors.token}</span>}
           </label>
 
           <label className="auth-field">
@@ -94,15 +103,20 @@ const ResetPassword = () => {
               <input
                 type={showPassword ? 'text' : 'password'}
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                onChange={(event) => {
+                  setPassword(event.target.value)
+                  setFieldErrors((current) => ({ ...current, password: '' }))
+                }}
                 placeholder="Create new password"
                 autoComplete="new-password"
-                required
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={fieldErrors.password ? 'reset-password-error' : undefined}
               />
               <button type="button" className="auth-input-action" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
                 <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
               </button>
             </div>
+            {fieldErrors.password && <span className="auth-field-error" id="reset-password-error">{fieldErrors.password}</span>}
           </label>
 
           {password && (
@@ -130,15 +144,20 @@ const ResetPassword = () => {
               <input
                 type={showPassword ? 'text' : 'password'}
                 value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
+                onChange={(event) => {
+                  setConfirmPassword(event.target.value)
+                  setFieldErrors((current) => ({ ...current, confirmPassword: '' }))
+                }}
                 placeholder="Confirm new password"
                 autoComplete="new-password"
-                required
+                aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                aria-describedby={fieldErrors.confirmPassword ? 'reset-confirm-password-error' : undefined}
               />
             </div>
+            {fieldErrors.confirmPassword && <span className="auth-field-error" id="reset-confirm-password-error">{fieldErrors.confirmPassword}</span>}
           </label>
 
-          {confirmPassword && (
+          {confirmPassword && !fieldErrors.confirmPassword && (
             <div className={`password-match-note ${passwordMatches ? 'valid' : ''}`} aria-live="polite">
               <i className={`bi ${passwordMatches ? 'bi-check-circle-fill' : 'bi-exclamation-circle-fill'}`}></i>
               {passwordMatches ? 'Passwords match' : 'Passwords do not match'}

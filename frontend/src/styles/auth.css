@@ -9,6 +9,8 @@
   --auth-error-bg: #fff5f5;
   --auth-error-rule: #e8c4c8;
   --auth-success: #18794e;
+  --auth-link: #b0002f;
+  --auth-button-hover: #ff6380;
   background: var(--auth-canvas);
   color: var(--auth-ink);
   color-scheme: light;
@@ -94,6 +96,10 @@
   overflow-wrap: anywhere;
 }
 
+.auth-title:focus {
+  outline: none;
+}
+
 .auth-accent-rule {
   background: var(--primary);
   display: block;
@@ -138,6 +144,12 @@
   min-width: 0;
 }
 
+.auth-screen .auth-field-error {
+  color: var(--auth-error);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .auth-field > span {
   color: var(--auth-body);
   font-size: 13px;
@@ -158,6 +170,7 @@
   padding: 0 2px;
   position: relative;
   transition: border-color 150ms ease;
+  transform: none;
 }
 
 .auth-screen .auth-input:hover {
@@ -168,6 +181,7 @@
   border-bottom-color: var(--primary);
   outline: 3px solid rgba(255, 56, 92, 0.28);
   outline-offset: 3px;
+  transform: none;
 }
 
 .auth-screen .auth-input > i {
@@ -214,6 +228,10 @@
 
 .auth-screen .auth-form .btn-primary,
 .auth-screen .auth-success-link {
+  --bs-btn-hover-bg: var(--auth-button-hover);
+  --bs-btn-hover-border-color: var(--auth-button-hover);
+  --bs-btn-active-bg: var(--auth-button-hover);
+  --bs-btn-active-border-color: var(--auth-button-hover);
   align-items: center;
   background: var(--primary);
   border: 1px solid var(--primary);
@@ -232,8 +250,8 @@
 
 .auth-screen .auth-form .btn-primary:not(:disabled):hover,
 .auth-screen .auth-success-link:hover {
-  background: var(--primary-active);
-  border-color: var(--primary-active);
+  background: var(--auth-button-hover);
+  border-color: var(--auth-button-hover);
   color: #222222;
 }
 
@@ -309,7 +327,7 @@
 }
 
 .auth-field-head a:hover {
-  color: var(--primary-active);
+  color: var(--auth-link);
 }
 
 .auth-return {
@@ -321,7 +339,7 @@
 }
 
 .auth-return:hover {
-  color: var(--primary-active);
+  color: var(--auth-link);
 }
 
 .auth-google-options {
@@ -497,7 +515,7 @@
 .otp-resend-link {
   background: transparent;
   border: 0;
-  color: var(--primary-active);
+  color: var(--auth-link);
   font-size: 14px;
   font-weight: 600;
   min-height: 44px;
@@ -522,7 +540,7 @@
 }
 
 .otp-change-email-row .btn-link:hover {
-  color: var(--primary-active);
+  color: var(--auth-link);
 }
 
 .auth-submit-area {
@@ -546,7 +564,7 @@
 
 .auth-state-icon {
   align-items: center;
-  color: var(--primary-active);
+  color: var(--auth-link);
   display: flex;
   font-size: 25px;
   height: 44px;
@@ -567,7 +585,7 @@
 }
 
 .auth-secondary-action:hover {
-  color: var(--primary-active);
+  color: var(--auth-link);
 }
 
 .auth-success-link {
@@ -585,6 +603,8 @@ html[data-theme="dark"] .auth-screen {
   --auth-error-bg: #2b1d1e;
   --auth-error-rule: #624044;
   --auth-success: #91d8ad;
+  --auth-link: #ff8295;
+  --auth-button-hover: #ff6b84;
   background: var(--auth-canvas);
   color-scheme: dark;
 }

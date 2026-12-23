@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
 import authService from '../../services/authService'
 import { getErrorMessage } from '../../services/api'
@@ -9,9 +9,24 @@ const ForgotPassword = () => {
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
   const [formError, setFormError] = useState('')
+  const [emailError, setEmailError] = useState('')
+
+  useEffect(() => {
+    if (sent) document.getElementById('auth-title')?.focus()
+  }, [sent])
 
   const submit = async (event) => {
     event.preventDefault()
+    if (!email.trim()) {
+      setEmailError('Enter your email address.')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setEmailError('Enter a valid email address.')
+      return
+    }
+    setEmailError('')
+    setFormError('')
     setLoading(true)
     try {
       await authService.forgotPassword(email)
@@ -21,7 +36,6 @@ const ForgotPassword = () => {
     } catch (error) {
       const message = getErrorMessage(error, 'Failed to send reset link')
       setFormError(message)
-      toast.error(message)
     } finally {
       setLoading(false)
     }
@@ -43,7 +57,7 @@ const ForgotPassword = () => {
             <button type="button" className="auth-secondary-action" onClick={() => setSent(false)}>Use another email</button>
           </div>
         ) : (
-          <form className="auth-form" onSubmit={submit} onChange={() => formError && setFormError('')} aria-busy={loading}>
+          <form className="auth-form" noValidate onSubmit={submit} onChange={() => formError && setFormError('')} aria-busy={loading}>
             {formError && <div className="auth-message auth-message-error" role="alert">{formError}</div>}
             <label className="auth-field">
               <span>Email Address</span>
@@ -52,12 +66,17 @@ const ForgotPassword = () => {
                 <input
                   type="email"
                   value={email}
-                  onChange={(event) => setEmail(event.target.value)}
+                  onChange={(event) => {
+                    setEmail(event.target.value)
+                    setEmailError('')
+                  }}
                   placeholder="name@example.com"
                   autoComplete="email"
-                  required
+                  aria-invalid={Boolean(emailError)}
+                  aria-describedby={emailError ? 'forgot-email-error' : undefined}
                 />
               </div>
+              {emailError && <span className="auth-field-error" id="forgot-email-error">{emailError}</span>}
             </label>
 
             <button type="submit" className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2 mt-2" disabled={loading}>

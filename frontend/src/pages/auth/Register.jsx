@@ -31,6 +31,7 @@ const Register = () => {
   const [countdown, setCountdown] = useState(0)
   const [otpDigits, setOtpDigits] = useState(Array(6).fill(''))
   const [formError, setFormError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
   const googleButtonRef = useRef(null)
   const otpInputRefs = useRef([])
   const { register, loginWithGoogle } = useAuth()
@@ -42,8 +43,12 @@ const Register = () => {
 
   const rejectForm = (message) => {
     setFormError(message)
-    toast.error(message)
     return false
+  }
+
+  const updateField = (field, value) => {
+    setForm((current) => ({ ...current, [field]: value }))
+    setFieldErrors((current) => ({ ...current, [field]: '' }))
   }
 
   useEffect(() => {
@@ -112,35 +117,41 @@ const Register = () => {
   }, [loginWithGoogle, navigate])
 
   useEffect(() => {
-    if (!status.enabled || !googleClientId || !googleButtonRef.current) return undefined
+    if (otpStep || !status.enabled || !googleClientId || !googleButtonRef.current) return undefined
     return renderGoogleIdentityButton({
       element: googleButtonRef.current,
       clientId: googleClientId,
       onCredential: handleGoogleCredential,
       text: 'signup_with',
     })
-  }, [googleClientId, handleGoogleCredential, status.enabled])
+  }, [googleClientId, handleGoogleCredential, otpStep, status.enabled])
 
   const validateRegistrationDetails = () => {
     if (!status.enabled) {
       return rejectForm('Registration is disabled')
     }
     const name = normalizeNameInput(form.name)
+    const errors = {}
     if (name.length < 3 || name.length > maxNameLength) {
-      return rejectForm('Name must contain 3 to 100 characters')
+      errors.name = 'Name must contain 3 to 100 characters.'
     }
     if (!emailPattern.test(form.email)) {
-      return rejectForm('Enter a valid email address')
+      errors.email = 'Enter a valid email address.'
     }
     if (!isValidPhone(form.phone)) {
-      return rejectForm('Phone must contain 9 to 15 digits')
+      errors.phone = 'Phone must contain 9 to 15 digits.'
     }
     if (!isPasswordValid(validation)) {
-      return rejectForm('Password does not meet all requirements')
+      errors.password = 'Choose a password that meets every requirement.'
     }
-    if (form.password !== form.confirm_password) {
-      return rejectForm('Passwords do not match')
+    if (!form.confirm_password) errors.confirm_password = 'Confirm your password.'
+    else if (form.password !== form.confirm_password) errors.confirm_password = 'Passwords do not match.'
+    setFieldErrors(errors)
+    if (Object.keys(errors).length) {
+      setFormError('')
+      return false
     }
+    setFormError('')
     return true
   }
 
@@ -167,7 +178,6 @@ const Register = () => {
     } catch (error) {
       const message = getErrorMessage(error, 'Failed to send OTP')
       setFormError(message)
-      toast.error(message)
       return false
     } finally {
       setOtpLoading(false)
@@ -176,6 +186,14 @@ const Register = () => {
 
   const submit = async (event) => {
     if (event) event.preventDefault()
+    if (otpStep && !form.email) {
+      setOtpStep(false)
+      setFormError('Re-enter your details to finish verification.')
+      setFieldErrors({})
+      setOtpDigits(Array(6).fill(''))
+      setForm((current) => ({ ...current, otp_code: '' }))
+      return
+    }
     if (!validateRegistrationDetails()) return
 
     if (status.otp_enabled && !otpStep) {
@@ -203,7 +221,6 @@ const Register = () => {
     setLoading(false)
     if (!result.success) {
       setFormError(result.error)
-      toast.error(result.error)
       return
     }
     localStorage.removeItem('3za_otp_expiry')
@@ -234,6 +251,10 @@ const Register = () => {
 
   const handleOtpKeyDown = (index, event) => {
     if (event.key === 'Backspace' && !otpDigits[index] && index > 0) {
+      event.preventDefault()
+      const nextDigits = [...otpDigits]
+      nextDigits[index - 1] = ''
+      updateOtpDigits(nextDigits)
       otpInputRefs.current[index - 1]?.focus()
     } else if (event.key === 'ArrowLeft' && index > 0) {
       event.preventDefault()
@@ -259,7 +280,7 @@ const Register = () => {
   return (
     <AuthLayout
       title={otpStep ? 'Verify your email.' : 'Create a 3ZA Digital account.'}
-      description={otpStep ? 'Enter the six-digit code sent to ' + form.email + '.' : 'Use your email address to get started with 3ZA Digital.'}
+      description={otpStep ? (form.email ? 'Enter the six-digit code sent to ' + form.email + '.' : 'Enter the six-digit code we emailed you.') : 'Use your email address to get started with 3ZA Digital.'}
       actionLabel="Sign in"
       actionTo="/login"
     >
@@ -268,7 +289,7 @@ const Register = () => {
           <div className="auth-alert" role="status">Public registration is currently disabled.</div>
         )}
         {formError && <div className="auth-message auth-message-error" role="alert">{formError}</div>}
-        <form className="auth-form" onSubmit={submit} onChange={() => formError && setFormError('')} aria-busy={loading || otpLoading}>
+        <form className="auth-form" noValidate onSubmit={submit} onChange={() => formError && setFormError('')} aria-busy={loading || otpLoading}>
           {!otpStep ? (
             <>
               <div className="auth-two-col">
@@ -278,15 +299,17 @@ const Register = () => {
                     <i className="bi bi-person"></i>
                     <input
                       value={form.name}
-                      onBlur={() => setForm({ ...form, name: normalizeNameInput(form.name) })}
-                      onChange={(event) => setForm({ ...form, name: event.target.value.slice(0, maxNameLength) })}
+                      onBlur={() => setForm((current) => ({ ...current, name: normalizeNameInput(current.name) }))}
+                      onChange={(event) => updateField('name', event.target.value.slice(0, maxNameLength))}
                       placeholder="Full name"
                       autoComplete="name"
                       maxLength={maxNameLength}
                       minLength="3"
-                      required
+                      aria-invalid={Boolean(fieldErrors.name)}
+                      aria-describedby={fieldErrors.name ? 'register-name-error' : undefined}
                     />
                   </div>
+                  {fieldErrors.name && <span className="auth-field-error" id="register-name-error">{fieldErrors.name}</span>}
                 </label>
                 <label className="auth-field">
                   <span>Phone</span>
@@ -294,16 +317,18 @@ const Register = () => {
                     <i className="bi bi-phone"></i>
                     <input
                       value={form.phone}
-                      onChange={(event) => setForm({ ...form, phone: sanitizePhoneInput(event.target.value) })}
+                      onChange={(event) => updateField('phone', sanitizePhoneInput(event.target.value))}
                       placeholder="628..."
                       autoComplete="tel"
                       inputMode="tel"
                       maxLength="16"
                       pattern="^\+?\d{9,15}$"
                       title="Phone must contain 9 to 15 digits"
-                      required
+                      aria-invalid={Boolean(fieldErrors.phone)}
+                      aria-describedby={fieldErrors.phone ? 'register-phone-error' : undefined}
                     />
                   </div>
+                  {fieldErrors.phone && <span className="auth-field-error" id="register-phone-error">{fieldErrors.phone}</span>}
                 </label>
               </div>
 
@@ -314,15 +339,17 @@ const Register = () => {
                   <input
                     type="email"
                     value={form.email}
-                    onBlur={() => setForm({ ...form, email: normalizeEmailInput(form.email) })}
-                    onChange={(event) => setForm({ ...form, email: event.target.value.replace(/\s/g, '') })}
+                    onBlur={() => setForm((current) => ({ ...current, email: normalizeEmailInput(current.email) }))}
+                    onChange={(event) => updateField('email', event.target.value.replace(/\s/g, ''))}
                     placeholder="name@example.com"
                     autoComplete="email"
                     inputMode="email"
                     pattern="^[^\s@]+@[^\s@]+\.[^\s@]+$"
-                    required
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? 'register-email-error' : undefined}
                   />
                 </div>
+                {fieldErrors.email && <span className="auth-field-error" id="register-email-error">{fieldErrors.email}</span>}
               </label>
 
               <label className="auth-field">
@@ -332,15 +359,17 @@ const Register = () => {
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={form.password}
-                    onChange={(event) => setForm({ ...form, password: event.target.value })}
+                    onChange={(event) => updateField('password', event.target.value)}
                     placeholder="Create password"
                     autoComplete="new-password"
-                    required
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    aria-describedby={fieldErrors.password ? 'register-password-error' : undefined}
                   />
                   <button type="button" className="auth-input-action" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
                     <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
                   </button>
                 </div>
+                {fieldErrors.password && <span className="auth-field-error" id="register-password-error">{fieldErrors.password}</span>}
               </label>
 
               {form.password && (
@@ -368,18 +397,20 @@ const Register = () => {
                   <input
                     type={showConfirmPassword ? 'text' : 'password'}
                     value={form.confirm_password}
-                    onChange={(event) => setForm({ ...form, confirm_password: event.target.value })}
+                    onChange={(event) => updateField('confirm_password', event.target.value)}
                     placeholder="Repeat password"
                     autoComplete="new-password"
-                    required
+                    aria-invalid={Boolean(fieldErrors.confirm_password)}
+                    aria-describedby={fieldErrors.confirm_password ? 'register-confirm-password-error' : undefined}
                   />
                   <button type="button" className="auth-input-action" onClick={() => setShowConfirmPassword((value) => !value)} aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}>
                     <i className={`bi ${showConfirmPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
                   </button>
                 </div>
+                {fieldErrors.confirm_password && <span className="auth-field-error" id="register-confirm-password-error">{fieldErrors.confirm_password}</span>}
               </label>
 
-              {form.confirm_password && (
+              {form.confirm_password && !fieldErrors.confirm_password && (
                 <div className={`password-match-note ${passwordMatches ? 'valid' : ''}`} aria-live="polite">
                   <i className={`bi ${passwordMatches ? 'bi-check-circle-fill' : 'bi-exclamation-circle-fill'}`}></i>
                   {passwordMatches ? 'Passwords match' : 'Passwords do not match'}
@@ -400,6 +431,7 @@ const Register = () => {
                     autoFocus={i === 0}
                     value={digit}
                     onChange={(e) => handleOtpChange(i, e.target.value)}
+                    onFocus={(e) => e.target.select()}
                     onKeyDown={(e) => handleOtpKeyDown(i, e)}
                     aria-label={`Verification code digit ${i + 1} of 6`}
                     className={digit ? 'has-value' : ''}

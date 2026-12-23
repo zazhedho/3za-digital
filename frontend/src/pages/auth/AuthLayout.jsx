@@ -16,7 +16,7 @@ const AuthLayout = ({ title, description, actionLabel, actionTo, children }) => 
 
     <div className="auth-layout-grid">
       <section className="auth-intro" aria-labelledby="auth-title">
-        <h1 className="auth-title" id="auth-title">{title}</h1>
+        <h1 className="auth-title" id="auth-title" tabIndex={-1}>{title}</h1>
         <span className="auth-accent-rule" aria-hidden="true"></span>
         <p className="auth-description">{description}</p>
       </section>

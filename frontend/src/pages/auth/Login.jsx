@@ -8,6 +8,7 @@ import AuthLayout from './AuthLayout'
 
 const Login = () => {
   const [form, setForm] = useState({ email: '', password: '' })
+  const [fieldErrors, setFieldErrors] = useState({})
   const [loading, setLoading] = useState(false)
   const [registerEnabled, setRegisterEnabled] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -33,7 +34,6 @@ const Login = () => {
   const handleGoogleCredential = useCallback(async (credential) => {
     if (!credential) {
       setFormError('Google sign-in could not start. Try again or use your email and password.')
-      toast.error('Google credential is missing')
       return
     }
     setLoading(true)
@@ -41,7 +41,6 @@ const Login = () => {
     setLoading(false)
     if (!result.success) {
       setFormError(result.error)
-      toast.error(result.error)
       return
     }
     setFormError('')
@@ -61,13 +60,20 @@ const Login = () => {
 
   const submit = async (event) => {
     event.preventDefault()
+    const errors = {}
+    if (!form.email.trim()) errors.email = 'Enter your email address.'
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errors.email = 'Enter a valid email address.'
+    if (!form.password) errors.password = 'Enter your password.'
+    setFieldErrors(errors)
+    setFormError('')
+    if (Object.keys(errors).length) return
+
     setLoading(true)
     const result = await login(form.email, form.password)
     setLoading(false)
 
     if (!result.success) {
       setFormError(result.error)
-      toast.error(result.error)
       return
     }
     setFormError('')
@@ -83,7 +89,7 @@ const Login = () => {
       actionTo={registerEnabled ? '/register' : undefined}
     >
         {formError && <div className="auth-message auth-message-error" role="alert">{formError}</div>}
-        <form className="auth-form" onSubmit={submit} onChange={() => formError && setFormError('')} aria-busy={loading}>
+        <form className="auth-form" noValidate onSubmit={submit} onChange={() => formError && setFormError('')} aria-busy={loading}>
           <label className="auth-field">
             <span>Email</span>
             <div className="auth-input">
@@ -91,12 +97,17 @@ const Login = () => {
               <input
                 type="email"
                 value={form.email}
-                onChange={(event) => setForm({ ...form, email: event.target.value })}
+                onChange={(event) => {
+                  setForm((current) => ({ ...current, email: event.target.value }))
+                  setFieldErrors((current) => ({ ...current, email: '' }))
+                }}
                 placeholder="name@example.com"
                 autoComplete="email"
-                required
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
               />
             </div>
+            {fieldErrors.email && <span className="auth-field-error" id="login-email-error">{fieldErrors.email}</span>}
           </label>
 
           <div className="auth-field">
@@ -110,15 +121,20 @@ const Login = () => {
                 id="login-password"
                 type={showPassword ? 'text' : 'password'}
                 value={form.password}
-                onChange={(event) => setForm({ ...form, password: event.target.value })}
+                onChange={(event) => {
+                  setForm((current) => ({ ...current, password: event.target.value }))
+                  setFieldErrors((current) => ({ ...current, password: '' }))
+                }}
                 placeholder="Enter password"
                 autoComplete="current-password"
-                required
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
               />
               <button type="button" className="auth-input-action" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
                 <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
               </button>
             </div>
+            {fieldErrors.password && <span className="auth-field-error" id="login-password-error">{fieldErrors.password}</span>}
           </div>
 
           <button type="submit" className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2" disabled={loading}>
