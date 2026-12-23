@@ -43,3 +43,6 @@ temp/
 
 .gocache
 .golangci-cache
+
+# Impeccable design skill workspace
+.impeccable/

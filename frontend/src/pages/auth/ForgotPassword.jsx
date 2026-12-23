@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import authService from '../../services/authService'
 import { getErrorMessage } from '../../services/api'
+import AuthLayout from './AuthLayout'
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
+  const [formError, setFormError] = useState('')
 
   const submit = async (event) => {
     event.preventDefault()
@@ -15,58 +16,35 @@ const ForgotPassword = () => {
     try {
       await authService.forgotPassword(email)
       setSent(true)
+      setFormError('')
       toast.success('Reset link sent')
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Failed to send reset link'))
+      const message = getErrorMessage(error, 'Failed to send reset link')
+      setFormError(message)
+      toast.error(message)
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="auth-screen auth-modern">
-      <section className="auth-visual auth-visual-modern">
-        <div className="auth-visual-inner">
-          <div className="brand-mark auth-brand-mark">3ZA</div>
-          <div className="marketplace-tabs">
-            <span><i className="bi bi-shield-lock"></i> Account Recovery</span>
-            <span><i className="bi bi-envelope-check"></i> Email Verification</span>
-          </div>
-          <h1>Don't worry, we got you.</h1>
-          <p>Locked out? Enter your registered email address and we'll send you instructions to reset your password safely.</p>
-          <div className="auth-signal-grid">
-            <div><strong>Secure</strong><span>End-to-end encryption</span></div>
-            <div><strong>Fast</strong><span>Instant delivery</span></div>
-          </div>
-        </div>
-      </section>
-
-      <section className="auth-card auth-panel">
-        <div className="auth-mobile-brand">
-          <div className="brand-mark">3ZA</div>
-          <div>
-            <strong>3ZA Digital</strong>
-            <span>Secure account recovery</span>
-          </div>
-        </div>
-        <div className="auth-heading">
-          <div>
-            <div className="auth-kicker"><i className="bi bi-key"></i> Password Recovery</div>
-            <h2>{sent ? 'Check your inbox' : 'Forgot password?'}</h2>
-            <p>{sent ? "We've sent a recovery link to your email." : 'Enter your email to receive a password reset link.'}</p>
-          </div>
-        </div>
-
+    <AuthLayout
+      title={sent ? 'Check your email.' : 'Forgot your password?'}
+      description={sent ? 'If an account matches ' + email + ', a reset link is on the way.' : 'Enter your email address. We’ll send reset instructions if an account matches it.'}
+      actionLabel="Sign in"
+      actionTo="/login"
+    >
         {sent ? (
-          <div className="auth-success-state py-4 text-center">
-            <div className="otp-icon-luxe mb-4 mx-auto" style={{ background: '#e8f9ee', color: '#198754' }}>
-              <i className="bi bi-check2-circle"></i>
+          <div className="auth-success-state" role="status">
+            <div className="auth-state-icon" aria-hidden="true">
+              <i className="bi bi-envelope-check"></i>
             </div>
-            <p className="text-muted">A reset link has been sent to <strong>{email}</strong>. Please follow the instructions in the email to regain access.</p>
-            <button className="btn btn-outline-dark w-100 mt-4" onClick={() => setSent(false)}>Try another email</button>
+            <p>Check <strong>{email}</strong> for a password reset message.</p>
+            <button type="button" className="auth-secondary-action" onClick={() => setSent(false)}>Use another email</button>
           </div>
         ) : (
-          <form className="auth-form" onSubmit={submit}>
+          <form className="auth-form" onSubmit={submit} onChange={() => formError && setFormError('')} aria-busy={loading}>
+            {formError && <div className="auth-message auth-message-error" role="alert">{formError}</div>}
             <label className="auth-field">
               <span>Email Address</span>
               <div className="auth-input">
@@ -82,7 +60,7 @@ const ForgotPassword = () => {
               </div>
             </label>
 
-            <button className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2 mt-2" disabled={loading}>
+            <button type="submit" className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2 mt-2" disabled={loading}>
               {loading ? (
                 <>
                   <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
@@ -95,11 +73,7 @@ const ForgotPassword = () => {
           </form>
         )}
 
-        <Link className="auth-return" to="/login">
-          <i className="bi bi-arrow-left me-2"></i> Back to login
-        </Link>
-      </section>
-    </div>
+    </AuthLayout>
   )
 }
 

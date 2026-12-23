@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import authService from '../../services/authService'
 import { getErrorMessage } from '../../services/api'
 import { useAuth } from '../../contexts/AuthContext'
 import { getGoogleClientId, renderGoogleIdentityButton } from '../../utils/googleIdentity'
 import { isPasswordValid, passwordRequirements, passwordStrength, passwordStrengthLabel, validatePassword } from '../../utils/passwordValidation'
+import AuthLayout from './AuthLayout'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const maxNameLength = 100
@@ -28,6 +29,8 @@ const Register = () => {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [countdown, setCountdown] = useState(0)
+  const [otpDigits, setOtpDigits] = useState(Array(6).fill(''))
+  const [formError, setFormError] = useState('')
   const googleButtonRef = useRef(null)
   const otpInputRefs = useRef([])
   const { register, loginWithGoogle } = useAuth()
@@ -36,6 +39,12 @@ const Register = () => {
   const validation = validatePassword(form.password)
   const strength = passwordStrength(validation)
   const passwordMatches = form.confirm_password && form.password === form.confirm_password
+
+  const rejectForm = (message) => {
+    setFormError(message)
+    toast.error(message)
+    return false
+  }
 
   useEffect(() => {
     let timer
@@ -114,29 +123,23 @@ const Register = () => {
 
   const validateRegistrationDetails = () => {
     if (!status.enabled) {
-      toast.error('Registration is disabled')
-      return false
+      return rejectForm('Registration is disabled')
     }
     const name = normalizeNameInput(form.name)
     if (name.length < 3 || name.length > maxNameLength) {
-      toast.error('Name must contain 3 to 100 characters')
-      return false
+      return rejectForm('Name must contain 3 to 100 characters')
     }
     if (!emailPattern.test(form.email)) {
-      toast.error('Enter a valid email address')
-      return false
+      return rejectForm('Enter a valid email address')
     }
     if (!isValidPhone(form.phone)) {
-      toast.error('Phone must contain 9 to 15 digits')
-      return false
+      return rejectForm('Phone must contain 9 to 15 digits')
     }
     if (!isPasswordValid(validation)) {
-      toast.error('Password does not meet all requirements')
-      return false
+      return rejectForm('Password does not meet all requirements')
     }
     if (form.password !== form.confirm_password) {
-      toast.error('Passwords do not match')
-      return false
+      return rejectForm('Passwords do not match')
     }
     return true
   }
@@ -146,24 +149,25 @@ const Register = () => {
     const phone = sanitizePhoneInput(form.phone)
     
     if (!emailPattern.test(email)) {
-      toast.error('Enter a valid email address')
-      return false
+      return rejectForm('Enter a valid email address')
     }
     if (!status.otp_enabled) {
-      toast.error('Registration OTP is disabled')
-      return false
+      return rejectForm('Registration OTP is disabled')
     }
     setOtpLoading(true)
     try {
       await authService.sendRegisterOTP(email, phone)
       setForm((current) => ({ ...current, email, phone }))
+      setFormError('')
       const cooldownSeconds = status.otp_cooldown || 60
       setCountdown(cooldownSeconds)
       localStorage.setItem('3za_otp_expiry', (Date.now() + cooldownSeconds * 1000).toString())
       toast.success('OTP sent')
       return true
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Failed to send OTP'))
+      const message = getErrorMessage(error, 'Failed to send OTP')
+      setFormError(message)
+      toast.error(message)
       return false
     } finally {
       setOtpLoading(false)
@@ -180,11 +184,12 @@ const Register = () => {
       return
     }
 
-    if (status.otp_enabled && !form.otp_code.trim()) {
-      toast.error('OTP code is required')
+    if (status.otp_enabled && form.otp_code.length !== 6) {
+      rejectForm('Enter the complete 6-digit verification code')
       return
     }
 
+    setFormError('')
     setLoading(true)
     const payload = {
       ...form,
@@ -197,6 +202,7 @@ const Register = () => {
     const result = await register(payload)
     setLoading(false)
     if (!result.success) {
+      setFormError(result.error)
       toast.error(result.error)
       return
     }
@@ -205,27 +211,36 @@ const Register = () => {
     navigate('/login')
   }
 
+  const updateOtpDigits = (nextDigits) => {
+    setOtpDigits(nextDigits)
+    setForm((current) => ({ ...current, otp_code: nextDigits.join('') }))
+  }
+
   const handleOtpChange = (index, value) => {
-    const cleanValue = value.replace(/\D/g, '').slice(-1)
+    const cleanValue = value.replace(/\D/g, '')
     if (!cleanValue && value !== '') return
 
-    const newOtpArray = form.otp_code.split('')
-    // Pad with empty strings if length is less than index
-    while (newOtpArray.length <= index) newOtpArray.push('')
-    newOtpArray[index] = cleanValue
-    const newOtp = newOtpArray.join('').slice(0, 6)
-    
-    setForm({ ...form, otp_code: newOtp })
+    const nextDigits = [...otpDigits]
+    cleanValue.split('').slice(0, 6 - index).forEach((digit, offset) => {
+      nextDigits[index + offset] = digit
+    })
+    if (!cleanValue) nextDigits[index] = ''
+    updateOtpDigits(nextDigits)
 
-    // Move to next input
-    if (cleanValue && index < 5) {
-      otpInputRefs.current[index + 1]?.focus()
+    if (cleanValue && index + cleanValue.length < 6) {
+      otpInputRefs.current[index + cleanValue.length]?.focus()
     }
   }
 
   const handleOtpKeyDown = (index, event) => {
-    if (event.key === 'Backspace' && !form.otp_code[index] && index > 0) {
+    if (event.key === 'Backspace' && !otpDigits[index] && index > 0) {
       otpInputRefs.current[index - 1]?.focus()
+    } else if (event.key === 'ArrowLeft' && index > 0) {
+      event.preventDefault()
+      otpInputRefs.current[index - 1]?.focus()
+    } else if (event.key === 'ArrowRight' && index < 5) {
+      event.preventDefault()
+      otpInputRefs.current[index + 1]?.focus()
     }
   }
 
@@ -233,53 +248,27 @@ const Register = () => {
     event.preventDefault()
     const pastedData = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6)
     if (pastedData) {
-      setForm({ ...form, otp_code: pastedData })
-      // Focus the last filled input or the next one
+      const nextDigits = Array(6).fill('')
+      pastedData.split('').forEach((digit, index) => { nextDigits[index] = digit })
+      updateOtpDigits(nextDigits)
       const nextFocus = Math.min(pastedData.length, 5)
       otpInputRefs.current[nextFocus]?.focus()
     }
   }
 
   return (
-    <div className="auth-screen auth-modern auth-register-screen">
-      <section className="auth-visual auth-visual-modern">
-        <div className="auth-visual-inner">
-          <div className="brand-mark auth-brand-mark">3ZA</div>
-          <div className="marketplace-tabs">
-            <span><i className="bi bi-rocket-takeoff"></i> Quick Setup</span>
-            <span><i className="bi bi-phone"></i> Mobile Friendly</span>
-            <span><i className="bi bi-shield-check"></i> Safe & Secure</span>
-          </div>
-          <h1>Join us and get started.</h1>
-          <p>Create your account in seconds and get instant access to all our premium digital services.</p>
-          <div className="auth-signal-grid">
-            <div><strong>Fast</strong><span>Quick verification</span></div>
-            <div><strong>Easy</strong><span>One-tap login</span></div>
-            <div><strong>Protected</strong><span>Secure data</span></div>
-          </div>
-        </div>
-      </section>
-
-      <section className="auth-card auth-panel auth-register-panel">
-        <div className="auth-mobile-brand">
-          <div className="brand-mark">3ZA</div>
-          <div>
-            <strong>3ZA Digital</strong>
-            <span>Secure account creation</span>
-          </div>
-        </div>
-        <div className="auth-heading">
-          <div>
-            <div className="auth-kicker"><i className="bi bi-person-check"></i> New account</div>
-            <h2>{otpStep ? 'Verify Email' : 'Create account'}</h2>
-            <p>{otpStep ? 'Enter the code we just sent to you.' : 'Use Google or create a secured email account.'}</p>
-          </div>
-        </div>
+    <AuthLayout
+      title={otpStep ? 'Verify your email.' : 'Create a 3ZA Digital account.'}
+      description={otpStep ? 'Enter the six-digit code sent to ' + form.email + '.' : 'Use your email address to get started with 3ZA Digital.'}
+      actionLabel="Sign in"
+      actionTo="/login"
+    >
 
         {!statusLoading && !status.enabled && (
-          <div className="auth-alert">Public registration is currently disabled.</div>
+          <div className="auth-alert" role="status">Public registration is currently disabled.</div>
         )}
-        <form className="auth-form" onSubmit={submit}>
+        {formError && <div className="auth-message auth-message-error" role="alert">{formError}</div>}
+        <form className="auth-form" onSubmit={submit} onChange={() => formError && setFormError('')} aria-busy={loading || otpLoading}>
           {!otpStep ? (
             <>
               <div className="auth-two-col">
@@ -357,7 +346,7 @@ const Register = () => {
               {form.password && (
                 <div className="password-validation-card">
                   <div className="password-meter-row">
-                    <div className="password-meter">
+                    <div className="password-meter" role="progressbar" aria-label={`Password strength: ${passwordStrengthLabel(strength)}`} aria-valuemin="0" aria-valuemax="5" aria-valuenow={strength}>
                       <span style={{ width: `${(strength / 5) * 100}%` }}></span>
                     </div>
                     <strong>{passwordStrengthLabel(strength)}</strong>
@@ -391,7 +380,7 @@ const Register = () => {
               </label>
 
               {form.confirm_password && (
-                <div className={`password-match-note ${passwordMatches ? 'valid' : ''}`}>
+                <div className={`password-match-note ${passwordMatches ? 'valid' : ''}`} aria-live="polite">
                   <i className={`bi ${passwordMatches ? 'bi-check-circle-fill' : 'bi-exclamation-circle-fill'}`}></i>
                   {passwordMatches ? 'Passwords match' : 'Passwords do not match'}
                 </div>
@@ -399,23 +388,21 @@ const Register = () => {
             </>
           ) : (
             <div className="auth-otp-modern-container">
-              <div className="auth-otp-visual-info">
-                <div className="otp-icon-luxe"><i className="bi bi-shield-lock"></i></div>
-                <p>We've sent a 6-digit code to <strong>{form.email}</strong></p>
-              </div>
-              
-              <div className="otp-segmented-input" onPaste={handleOtpPaste}>
-                {[...Array(6)].map((_, i) => (
+              <div className="otp-segmented-input" role="group" aria-label="Six-digit verification code" onPaste={handleOtpPaste}>
+                {otpDigits.map((digit, i) => (
                   <input
                     key={i}
                     ref={(el) => (otpInputRefs.current[i] = el)}
                     type="text"
                     inputMode="numeric"
-                    maxLength="1"
-                    value={form.otp_code[i] || ''}
+                    autoComplete={i === 0 ? 'one-time-code' : 'off'}
+                    maxLength={i === 0 ? 6 : 1}
+                    autoFocus={i === 0}
+                    value={digit}
                     onChange={(e) => handleOtpChange(i, e.target.value)}
                     onKeyDown={(e) => handleOtpKeyDown(i, e)}
-                    className={form.otp_code[i] ? 'has-value' : ''}
+                    aria-label={`Verification code digit ${i + 1} of 6`}
+                    className={digit ? 'has-value' : ''}
                   />
                 ))}
               </div>
@@ -423,8 +410,8 @@ const Register = () => {
               <div className="otp-countdown-luxe">
                 {countdown > 0 ? (
                   <div className="otp-timer-row">
-                    <span className="timer-text">Resend code in</span>
-                    <span className="timer-value">{countdown}s</span>
+                    <span className="timer-text">Resend available in</span>
+                    <span className="timer-value">{String(Math.floor(countdown / 60)).padStart(2, '0')}:{String(countdown % 60).padStart(2, '0')}</span>
                   </div>
                 ) : (
                   <button 
@@ -444,7 +431,9 @@ const Register = () => {
                   className="btn btn-link btn-sm" 
                   onClick={() => {
                     setOtpStep(false)
-                    setForm({ ...form, otp_code: '' })
+                    setFormError('')
+                    setOtpDigits(Array(6).fill(''))
+                    setForm((current) => ({ ...current, otp_code: '' }))
                   }}
                 >
                   Change email address
@@ -454,7 +443,7 @@ const Register = () => {
           )}
 
           <div className="auth-submit-area">
-            <button className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2" disabled={loading || otpLoading || statusLoading || !status.enabled}>
+            <button type="submit" className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2" disabled={loading || otpLoading || statusLoading || !status.enabled}>
               {loading || otpLoading ? (
                 <>
                   <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
@@ -468,14 +457,12 @@ const Register = () => {
         </form>
         
         {!otpStep && googleClientId && status.enabled && (
-          <>
+          <div className="auth-google-options">
             <div className="auth-divider"><span>or continue with</span></div>
             <div className="google-auth-button" ref={googleButtonRef}></div>
-          </>
+          </div>
         )}
-        <Link className="auth-return" to="/login">Back to login</Link>
-      </section>
-    </div>
+    </AuthLayout>
   )
 }
 

@@ -6,6 +6,7 @@ import 'bootstrap/dist/js/bootstrap.bundle.min.js'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import 'react-toastify/dist/ReactToastify.css'
 import './styles/theme.css'
+import './styles/auth.css'
 import './index.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(

@@ -1,18 +1,21 @@
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import authService from '../../services/authService'
 import { getErrorMessage } from '../../services/api'
-import { passwordRequirements, passwordStrength, passwordStrengthLabel, validatePassword } from '../../utils/passwordValidation'
+import { isPasswordValid, passwordRequirements, passwordStrength, passwordStrengthLabel, validatePassword } from '../../utils/passwordValidation'
+import AuthLayout from './AuthLayout'
 
 const ResetPassword = () => {
   const [params] = useSearchParams()
-  const navigate = useNavigate()
   const [token, setToken] = useState(params.get('token') || '')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [formError, setFormError] = useState('')
+  const [resetFailed, setResetFailed] = useState(false)
+  const [success, setSuccess] = useState(false)
 
   const validation = validatePassword(password)
   const strength = passwordStrength(validation)
@@ -20,57 +23,57 @@ const ResetPassword = () => {
 
   const submit = async (event) => {
     event.preventDefault()
+    setResetFailed(false)
+    if (!isPasswordValid(validation)) {
+      setFormError('Choose a password that meets every requirement.')
+      return
+    }
     if (password !== confirmPassword) {
+      setFormError('Passwords do not match.')
       toast.error('Passwords do not match')
       return
     }
     setLoading(true)
     try {
       await authService.resetPassword(token, password)
+      setSuccess(true)
+      setResetFailed(false)
+      setFormError('')
       toast.success('Password reset successful')
-      navigate('/login')
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Failed to reset password'))
+      const message = getErrorMessage(error, 'Failed to reset password')
+      setResetFailed(true)
+      setFormError(message)
+      toast.error(message)
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="auth-screen auth-modern">
-      <section className="auth-visual auth-visual-modern">
-        <div className="auth-visual-inner">
-          <div className="brand-mark auth-brand-mark">3ZA</div>
-          <div className="marketplace-tabs">
-            <span><i className="bi bi-shield-lock-fill"></i> Secure Update</span>
-            <span><i className="bi bi-check-all"></i> Fast Reset</span>
-          </div>
-          <h1>Stronger security.</h1>
-          <p>Create a new strong password to protect your account and personal digital assets.</p>
-          <div className="auth-signal-grid">
-            <div><strong>Verified</strong><span>Secure token check</span></div>
-            <div><strong>Protected</strong><span>Enhanced safety</span></div>
-          </div>
+    <AuthLayout
+      title={success ? 'Password updated.' : resetFailed ? 'Password not updated.' : 'Reset your password.'}
+      description={success ? 'Your password has been reset. Sign in with the new password.' : resetFailed ? 'We couldn’t complete this reset. Review the message below and try again.' : 'Choose a new password for your 3ZA Digital account.'}
+      actionLabel="Sign in"
+      actionTo="/login"
+    >
+      {success ? (
+        <div className="auth-success-state" role="status">
+          <div className="auth-state-icon" aria-hidden="true"><i className="bi bi-check2-circle"></i></div>
+          <Link className="btn btn-primary auth-success-link" to="/login">Continue to sign in</Link>
         </div>
-      </section>
-
-      <section className="auth-card auth-panel">
-        <div className="auth-mobile-brand">
-          <div className="brand-mark">3ZA</div>
-          <div>
-            <strong>3ZA Digital</strong>
-            <span>Secure account access</span>
+      ) : (
+        <>
+        {formError && (
+          <div className="auth-message auth-message-error" role="alert">
+            <p>{formError}</p>
+            <span>The reset token may be invalid or expired. <Link to="/forgot-password">Request a new reset link</Link>.</span>
           </div>
-        </div>
-        <div className="auth-heading">
-          <div>
-            <div className="auth-kicker"><i className="bi bi-shield-plus"></i> Password Reset</div>
-            <h2>Reset password</h2>
-            <p>Please enter and confirm your new strong password.</p>
-          </div>
-        </div>
-
-        <form className="auth-form" onSubmit={submit}>
+        )}
+        <form className="auth-form" onSubmit={submit} onChange={() => {
+          if (formError) setFormError('')
+          if (resetFailed) setResetFailed(false)
+        }} aria-busy={loading}>
           <label className="auth-field">
             <span>Reset Token</span>
             <div className="auth-input">
@@ -96,7 +99,7 @@ const ResetPassword = () => {
                 autoComplete="new-password"
                 required
               />
-              <button type="button" className="auth-input-action" onClick={() => setShowPassword((value) => !value)}>
+              <button type="button" className="auth-input-action" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
                 <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
               </button>
             </div>
@@ -105,7 +108,7 @@ const ResetPassword = () => {
           {password && (
             <div className="password-validation-card">
               <div className="password-meter-row">
-                <div className="password-meter">
+                <div className="password-meter" role="progressbar" aria-label={`Password strength: ${passwordStrengthLabel(strength)}`} aria-valuemin="0" aria-valuemax="5" aria-valuenow={strength}>
                   <span style={{ width: `${(strength / 5) * 100}%` }}></span>
                 </div>
                 <strong>{passwordStrengthLabel(strength)}</strong>
@@ -136,13 +139,13 @@ const ResetPassword = () => {
           </label>
 
           {confirmPassword && (
-            <div className={`password-match-note ${passwordMatches ? 'valid' : ''}`}>
+            <div className={`password-match-note ${passwordMatches ? 'valid' : ''}`} aria-live="polite">
               <i className={`bi ${passwordMatches ? 'bi-check-circle-fill' : 'bi-exclamation-circle-fill'}`}></i>
               {passwordMatches ? 'Passwords match' : 'Passwords do not match'}
             </div>
           )}
 
-          <button className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2 mt-2" disabled={loading}>
+          <button type="submit" className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2 mt-2" disabled={loading}>
             {loading ? (
               <>
                 <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
@@ -153,12 +156,9 @@ const ResetPassword = () => {
             )}
           </button>
         </form>
-
-        <Link className="auth-return" to="/login">
-          <i className="bi bi-arrow-left me-2"></i> Back to login
-        </Link>
-      </section>
-    </div>
+        </>
+      )}
+    </AuthLayout>
   )
 }
 
