@@ -4,12 +4,15 @@ import { toast } from 'react-toastify'
 import authService from '../../services/authService'
 import { useAuth } from '../../contexts/AuthContext'
 import { getGoogleClientId, renderGoogleIdentityButton } from '../../utils/googleIdentity'
+import AuthLayout from './AuthLayout'
 
 const Login = () => {
   const [form, setForm] = useState({ email: '', password: '' })
+  const [fieldErrors, setFieldErrors] = useState({})
   const [loading, setLoading] = useState(false)
   const [registerEnabled, setRegisterEnabled] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [formError, setFormError] = useState('')
   const googleButtonRef = useRef(null)
   const { login, loginWithGoogle } = useAuth()
   const navigate = useNavigate()
@@ -30,16 +33,17 @@ const Login = () => {
 
   const handleGoogleCredential = useCallback(async (credential) => {
     if (!credential) {
-      toast.error('Google credential is missing')
+      setFormError('Google sign-in could not start. Try again or use your email and password.')
       return
     }
     setLoading(true)
     const result = await loginWithGoogle(credential)
     setLoading(false)
     if (!result.success) {
-      toast.error(result.error)
+      setFormError(result.error)
       return
     }
+    setFormError('')
     toast.success('Login successful')
     redirectAfterLogin(result)
   }, [loginWithGoogle, redirectAfterLogin])
@@ -56,54 +60,36 @@ const Login = () => {
 
   const submit = async (event) => {
     event.preventDefault()
+    const errors = {}
+    if (!form.email.trim()) errors.email = 'Enter your email address.'
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errors.email = 'Enter a valid email address.'
+    if (!form.password) errors.password = 'Enter your password.'
+    setFieldErrors(errors)
+    setFormError('')
+    if (Object.keys(errors).length) return
+
     setLoading(true)
     const result = await login(form.email, form.password)
     setLoading(false)
 
     if (!result.success) {
-      toast.error(result.error)
+      setFormError(result.error)
       return
     }
+    setFormError('')
     toast.success('Login successful')
     redirectAfterLogin(result)
   }
 
   return (
-    <div className="auth-screen auth-modern">
-      <section className="auth-visual auth-visual-modern">
-        <div className="auth-visual-inner">
-          <div className="brand-mark auth-brand-mark">3ZA</div>
-          <div className="marketplace-tabs">
-            <span><i className="bi bi-stars"></i> Premium Services</span>
-            <span><i className="bi bi-receipt"></i> Easy Tracking</span>
-            <span><i className="bi bi-wallet2"></i> Secure Wallet</span>
-          </div>
-          <h1>Boost your digital presence.</h1>
-          <p>Access high-quality services, track your orders easily, and manage your balance all in one simple platform.</p>
-          <div className="auth-signal-grid">
-            <div><strong>24/7</strong><span>Always online</span></div>
-            <div><strong>Instant</strong><span>Fast deposits</span></div>
-            <div><strong>Secure</strong><span>Safe transactions</span></div>
-          </div>
-        </div>
-      </section>
-
-      <section className="auth-card auth-panel">
-        <div className="auth-mobile-brand">
-          <div className="brand-mark">3ZA</div>
-          <div>
-            <strong>3ZA Digital</strong>
-            <span>Orders, wallet, and deposits</span>
-          </div>
-        </div>
-        <div className="auth-heading">
-          <div>
-            <div className="auth-kicker"><i className="bi bi-shield-check"></i> Secure access</div>
-            <h2>Welcome back</h2>
-            <p>Sign in to continue managing your workspace.</p>
-          </div>
-        </div>
-        <form className="auth-form" onSubmit={submit}>
+    <AuthLayout
+      title="Sign in to 3ZA Digital."
+      description="Manage your digital services, orders, and wallet from one account."
+      actionLabel={registerEnabled ? 'Create account' : undefined}
+      actionTo={registerEnabled ? '/register' : undefined}
+    >
+        {formError && <div className="auth-message auth-message-error" role="alert">{formError}</div>}
+        <form className="auth-form" noValidate onSubmit={submit} onChange={() => formError && setFormError('')} aria-busy={loading}>
           <label className="auth-field">
             <span>Email</span>
             <div className="auth-input">
@@ -111,33 +97,47 @@ const Login = () => {
               <input
                 type="email"
                 value={form.email}
-                onChange={(event) => setForm({ ...form, email: event.target.value })}
+                onChange={(event) => {
+                  setForm((current) => ({ ...current, email: event.target.value }))
+                  setFieldErrors((current) => ({ ...current, email: '' }))
+                }}
                 placeholder="name@example.com"
                 autoComplete="email"
-                required
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
               />
             </div>
+            {fieldErrors.email && <span className="auth-field-error" id="login-email-error">{fieldErrors.email}</span>}
           </label>
 
-          <label className="auth-field">
-            <span>Password</span>
+          <div className="auth-field">
+            <div className="auth-field-head">
+              <label htmlFor="login-password">Password</label>
+              <Link to="/forgot-password">Forgot password?</Link>
+            </div>
             <div className="auth-input">
               <i className="bi bi-lock"></i>
               <input
+                id="login-password"
                 type={showPassword ? 'text' : 'password'}
                 value={form.password}
-                onChange={(event) => setForm({ ...form, password: event.target.value })}
+                onChange={(event) => {
+                  setForm((current) => ({ ...current, password: event.target.value }))
+                  setFieldErrors((current) => ({ ...current, password: '' }))
+                }}
                 placeholder="Enter password"
                 autoComplete="current-password"
-                required
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
               />
               <button type="button" className="auth-input-action" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
                 <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
               </button>
             </div>
-          </label>
+            {fieldErrors.password && <span className="auth-field-error" id="login-password-error">{fieldErrors.password}</span>}
+          </div>
 
-          <button className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2" disabled={loading}>
+          <button type="submit" className="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-2" disabled={loading}>
             {loading ? (
               <>
                 <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
@@ -150,18 +150,13 @@ const Login = () => {
         </form>
 
         {googleClientId && (
-          <>
+          <div className="auth-google-options">
             <div className="auth-divider"><span>or continue with</span></div>
             <div className="google-auth-button" ref={googleButtonRef}></div>
-          </>
+          </div>
         )}
 
-        <div className="auth-links">
-          <Link to="/forgot-password">Forgot password?</Link>
-          {registerEnabled && <Link to="/register">Create account</Link>}
-        </div>
-      </section>
-    </div>
+    </AuthLayout>
   )
 }
 
